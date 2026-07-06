@@ -1,0 +1,26 @@
+{
+    "Configuration": {
+        "Title Unique ID": "",
+        "Archive Root": "",
+        "Index Filter": "",
+        "Index Output": "index.csv",
+        "Enable Preview Mode": false,
+        "Generate Asset Previews": false,
+        "Preview Filter": "",
+        "Preview Output Directory": "",
+        "Enable Performance Analysis": false
+    },
+    "TitleDetails": {
+        "Title_Unique_ID": "",
+        "Title Name": "",
+        "Publisher": "",
+        "Developer": "",
+        "Release Year": "",
+        "Platform(s)": "",
+        "Game Engine": "",
+        "PEGI Rating": "",
+        "CERO Rating": "",
+        "ESRB Rating": ""
+    },
+    "ContextMappings": {}
+}

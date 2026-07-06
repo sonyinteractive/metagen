@@ -1,0 +1,13 @@
+[
+    "METAGEN_VERSION",
+	"HASH",
+	"Title_Unique_ID",
+	"NAME",
+	"PATH",
+	"EXTENSION",
+	"FILE_SIZE",
+	"LAST_MODIFIED",
+	"CONTEXT",
+	"ASSET_TYPE",
+	"ASSET_METADATA"
+]

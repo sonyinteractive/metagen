@@ -1,0 +1,8 @@
+{
+    "image": {
+      "asset_type": "Image",
+      "processor": "GetImageMetadata",
+      "formats": [".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tiff", ".gif", ".ico", ".dds", ".webp", ".psd"],
+      "preview_generator": "GenerateImagePreview"
+    }
+}

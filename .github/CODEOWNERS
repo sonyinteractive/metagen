@@ -1,0 +1,7 @@
+# ------------------------------------------------------------
+# CODEOWNERS
+# All PRs require review from @sonyinteractive/pss-metagen
+# ------------------------------------------------------------
+
+# Global fallback — catches everything not matched below
+* @sonyinteractive/pss-metagen

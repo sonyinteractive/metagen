@@ -1,0 +1,12 @@
+{
+    "audio": {
+      "asset_type": "Audio",
+      "processor": "GetAudioVisualMetadata",
+      "formats": [".mp3", ".wav", ".aiff", ".flac"]
+    },
+    "video": {
+      "asset_type": "Video",
+      "processor": "GetAudioVisualMetadata",
+      "formats": [".mp4", ".mov", ".avi", ".wmv", ".ogg"]
+    }
+}
