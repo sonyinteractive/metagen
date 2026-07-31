@@ -6,7 +6,7 @@
 <p align="center"><em>A Filesystem Indexing Tool Designed to Support the Preservation of Projects</em></p>
 
 # What is 'MetaGen'?
-MetaGen is a tool written in Python with a GUI in PySide that scans file directories, collects metadata about every file it finds, and compiles that information into a large .csv file called an "Index". It uses open libraries like Mutagen and packaged binaries like the various PlayStation platform SDKs to collect unique file metadata that would be tedious to collect otherwise.
+MetaGen is a tool written in Python with a GUI in PySide that scans file directories, collects metadata about every file it finds, and compiles that information into a large .csv file called an "Index". It uses an Extensions system to compartmentalize and execute per-file type processing logic to collect unique file metadata that would be otherwise be tedious to acquire.
 
 # Setup
 
