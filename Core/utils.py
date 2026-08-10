@@ -37,10 +37,22 @@ def ValidateProjectPath(project_file: str) -> Path:
 	return resolved_path
 
 def GetLongPath(path: str) -> str:
-	""" Returns the provided path prepended with "\\\\?\\" to bypass windows path limit """
+	""" 
+	On Windows, returns the provided path prepended with "\\\\?\\" to bypass the MAX_PATH limit. On all other
+	platforms (Linux/WSL, macOS) this is a no-op, since the '\\?\' notation is a Windows-only API convention:
+	POSIX has no equivalent path-length limitation, and pathlib on POSIX treats backslashes as literal filename
+	characters rather than a path separator, so prepending it there would corrupt the path instead of fixing it.
+	"""
 	# Windows file system operations fail when targeting long file paths. We can circumvent this by
 	# prepending the path with a special notation: '\\\\?\\'
 	# For more info: https://stackoverflow.com/questions/21194530/what-does-mean-when-prepended-to-a-file-path
+	if os.name != "nt" or not path:
+		return path
+
+	# Already prefixed (or a UNC path, which uses a different long-path form) - leave it alone
+	if path.startswith("\\\\"):
+		return path
+
 	return "\\\\?\\" + path
 
 

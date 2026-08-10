@@ -26,10 +26,12 @@ def CollectMetadata(path_obj: Path, project_data: dict, file_context_mappings: d
 	metadata.update({CommonMetadata.Title_Unique_ID.name: project_data["Configuration"]['Title Unique ID']})
 	
 	metadata[CommonMetadata.NAME.name] = path_obj.name
-	metadata[CommonMetadata.PATH.name] = full_path.removeprefix(utils.GetLongPath(project_data["Configuration"]["Archive Root"]) + "\\").removesuffix(f"\\{path_obj.name}")
-	if metadata[CommonMetadata.PATH.name] == metadata[CommonMetadata.NAME.name]:
-		# Handle case of root level items where the path should be empty
-		metadata[CommonMetadata.PATH.name] = ''
+	# Store the directory portion of the file's path, relative to the Archive Root (empty string for root-level items).
+	# Computed with os.path (rather than settings.GetRelativePath) since this runs inside a spawned worker process
+	# that doesn't inherit the main process's settings.active_project_data - project_data is passed in explicitly instead.
+	archive_root = utils.NormalizePath(project_data["Configuration"]["Archive Root"])
+	rel_path = os.path.relpath(utils.NormalizePath(full_path), archive_root)
+	metadata[CommonMetadata.PATH.name] = os.path.dirname(rel_path) if rel_path != "." else ''
 	metadata[CommonMetadata.EXTENSION.name] = path_obj.suffix
 
 	path_basic_data = path_obj.stat()

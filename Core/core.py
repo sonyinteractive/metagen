@@ -96,7 +96,7 @@ class MetaGen():
 			self.log_callback("Total hash generation time: " + str(datetime.timedelta(seconds=self.hash_gen_time)))
 		self.log_callback("---------------------")
 		self.log_callback("Total warnings: " + str(len(self.warnings)))
-		self.log_callback("Warning log can be found in: " + fr"{os.path.dirname(__file__)}\MetaGen_Warnings.txt")
+		self.log_callback("Warning log can be found in: " + os.path.join(os.path.dirname(__file__), "MetaGen_Warnings.txt"))
 		self.log_callback("---------------------")
 
 	def RunPreviewGeneration(self, project_file: str):
@@ -141,7 +141,7 @@ class MetaGen():
 		self.log_callback("Total time: " + str(datetime.timedelta(seconds=(end_time - start_time))))
 		self.log_callback("---------------------")
 		self.log_callback("Total warnings: " + str(len(self.warnings)))
-		self.log_callback("Warning log can be found in: " + fr"{os.path.dirname(__file__)}\MetaGen_Warnings.txt")
+		self.log_callback("Warning log can be found in: " + os.path.join(os.path.dirname(__file__), "MetaGen_Warnings.txt"))
 		self.log_callback("---------------------")
 
 	def PrepareWorkingState(self, project_file: str):
