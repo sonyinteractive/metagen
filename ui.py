@@ -33,7 +33,7 @@ class MetaGenUI:
 		self.main_window.resize(QtCore.QSize(1080, 720))
 		self.main_window.setWindowTitle(f"MetaGen v{settings.metagen_version}")
 
-		QtCore.QDir.addSearchPath("UIContent", f"{settings.root}\\UIContent")
+		QtCore.QDir.addSearchPath("UIContent", f"{settings.root}/UIContent")
 
 		theme_file = QtCore.QFile("UIContent:Theme_Dark.css")
 		if theme_file.open(QtCore.QIODevice.OpenModeFlag.ReadOnly):

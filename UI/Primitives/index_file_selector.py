@@ -1,3 +1,5 @@
+import os
+
 from qtpy import QtWidgets, QtCore, QtGui
 
 
@@ -37,7 +39,7 @@ class IndexFileSelectionInput(QtWidgets.QWidget):
 		)
 
 		if result[0]:
-			self.input_widget.setText(result[0].replace("/", "\\"))
+			self.input_widget.setText(os.path.normpath(result[0]))
 
 
 class IndexFileSaveInput(QtWidgets.QWidget):
@@ -76,4 +78,4 @@ class IndexFileSaveInput(QtWidgets.QWidget):
 		)
 
 		if result[0]:
-			self.input_widget.setText(result[0].replace("/", "\\"))
+			self.input_widget.setText(os.path.normpath(result[0]))

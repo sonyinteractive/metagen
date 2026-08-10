@@ -1,0 +1,201 @@
+diff --git a/Core/core.py b/Core/core.py
+index 8d83e01..66ff4fa 100644
+--- a/Core/core.py
++++ b/Core/core.py
+@@ -96,7 +96,7 @@ class MetaGen():
+ 			self.log_callback("Total hash generation time: " + str(datetime.timedelta(seconds=self.hash_gen_time)))
+ 		self.log_callback("---------------------")
+ 		self.log_callback("Total warnings: " + str(len(self.warnings)))
+-		self.log_callback("Warning log can be found in: " + fr"{os.path.dirname(__file__)}\MetaGen_Warnings.txt")
++		self.log_callback("Warning log can be found in: " + os.path.join(os.path.dirname(__file__), "MetaGen_Warnings.txt"))
+ 		self.log_callback("---------------------")
+ 
+ 	def RunPreviewGeneration(self, project_file: str):
+@@ -141,7 +141,7 @@ class MetaGen():
+ 		self.log_callback("Total time: " + str(datetime.timedelta(seconds=(end_time - start_time))))
+ 		self.log_callback("---------------------")
+ 		self.log_callback("Total warnings: " + str(len(self.warnings)))
+-		self.log_callback("Warning log can be found in: " + fr"{os.path.dirname(__file__)}\MetaGen_Warnings.txt")
++		self.log_callback("Warning log can be found in: " + os.path.join(os.path.dirname(__file__), "MetaGen_Warnings.txt"))
+ 		self.log_callback("---------------------")
+ 
+ 	def PrepareWorkingState(self, project_file: str):
+diff --git a/Core/file_processor.py b/Core/file_processor.py
+index 78abc7b..77d287f 100644
+--- a/Core/file_processor.py
++++ b/Core/file_processor.py
+@@ -26,10 +26,12 @@ def CollectMetadata(path_obj: Path, project_data: dict, file_context_mappings: d
+ 	metadata.update({CommonMetadata.Title_Unique_ID.name: project_data["Configuration"]['Title Unique ID']})
+ 	
+ 	metadata[CommonMetadata.NAME.name] = path_obj.name
+-	metadata[CommonMetadata.PATH.name] = full_path.removeprefix(utils.GetLongPath(project_data["Configuration"]["Archive Root"]) + "\\").removesuffix(f"\\{path_obj.name}")
+-	if metadata[CommonMetadata.PATH.name] == metadata[CommonMetadata.NAME.name]:
+-		# Handle case of root level items where the path should be empty
+-		metadata[CommonMetadata.PATH.name] = ''
++	# Store the directory portion of the file's path, relative to the Archive Root (empty string for root-level items).
++	# Computed with os.path (rather than settings.GetRelativePath) since this runs inside a spawned worker process
++	# that doesn't inherit the main process's settings.active_project_data - project_data is passed in explicitly instead.
++	archive_root = utils.NormalizePath(project_data["Configuration"]["Archive Root"])
++	rel_path = os.path.relpath(utils.NormalizePath(full_path), archive_root)
++	metadata[CommonMetadata.PATH.name] = os.path.dirname(rel_path) if rel_path != "." else ''
+ 	metadata[CommonMetadata.EXTENSION.name] = path_obj.suffix
+ 
+ 	path_basic_data = path_obj.stat()
+diff --git a/Core/utils.py b/Core/utils.py
+index 143236e..eef0236 100644
+--- a/Core/utils.py
++++ b/Core/utils.py
+@@ -37,10 +37,22 @@ def ValidateProjectPath(project_file: str) -> Path:
+ 	return resolved_path
+ 
+ def GetLongPath(path: str) -> str:
+-	""" Returns the provided path prepended with "\\\\?\\" to bypass windows path limit """
++	""" 
++	On Windows, returns the provided path prepended with "\\\\?\\" to bypass the MAX_PATH limit. On all other
++	platforms (Linux/WSL, macOS) this is a no-op, since the '\\?\' notation is a Windows-only API convention:
++	POSIX has no equivalent path-length limitation, and pathlib on POSIX treats backslashes as literal filename
++	characters rather than a path separator, so prepending it there would corrupt the path instead of fixing it.
++	"""
+ 	# Windows file system operations fail when targeting long file paths. We can circumvent this by
+ 	# prepending the path with a special notation: '\\\\?\\'
+ 	# For more info: https://stackoverflow.com/questions/21194530/what-does-mean-when-prepended-to-a-file-path
++	if os.name != "nt" or not path:
++		return path
++
++	# Already prefixed (or a UNC path, which uses a different long-path form) - leave it alone
++	if path.startswith("\\\\"):
++		return path
++
+ 	return "\\\\?\\" + path
+ 
+ 
+diff --git a/Extensions/AudioVisual/processors.py b/Extensions/AudioVisual/processors.py
+index 9c145c6..d7cbbcf 100644
+--- a/Extensions/AudioVisual/processors.py
++++ b/Extensions/AudioVisual/processors.py
+@@ -1,14 +1,31 @@
+ import os
+ import json
++import platform
++import shutil
+ import subprocess
+ 
+ from Core import settings, utils
+ 
++def _FindFFProbe() -> str | None:
++	""" 
++	Locate an ffprobe binary appropriate for the current platform. Prefers a locally bundled copy under
++	'Tools/FFMPEG/bin' (matching the README's manual-install instructions), falling back to a system-installed
++	ffprobe on PATH (e.g. from 'apt install ffmpeg' on Linux, or 'brew install ffmpeg' on macOS).
++	"""
++	bundled_name = "ffprobe.exe" if platform.system() == "Windows" else "ffprobe"
++	bundled_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Tools", "FFMPEG", "bin", bundled_name)
++
++	if os.path.exists(bundled_path):
++		return bundled_path
++
++	return shutil.which("ffprobe")
++
+ def GetAudioVisualMetadata(path_str: str) -> tuple[dict, list]:
+ 	warnings = []
+ 
+ 	# First check if the pre-requisites processing tools are available
+-	if not os.path.exists(f"{os.path.dirname(os.path.abspath(__file__))}/Tools/FFMPEG/bin/ffprobe.exe"):
++	ffprobe_path = _FindFFProbe()
++	if not ffprobe_path:
+ 		warnings.append(f"Prerequisite Tools Unavailable for Extension 'AudioVisual'")
+ 		return ({}, warnings)
+ 
+@@ -16,7 +33,7 @@ def GetAudioVisualMetadata(path_str: str) -> tuple[dict, list]:
+ 		md = {}
+ 
+ 		# Use FFMPEG's "FFProbe" tool to read in general audio visual metadata
+-		probe_results = InvokeFFProbe(path_str)
++		probe_results = InvokeFFProbe(ffprobe_path, path_str)
+ 		probe_results = json.loads(probe_results)
+ 		if 'tags' in probe_results['format']:
+ 			for tag_name, tag_val in probe_results['format']['tags'].items():
+@@ -28,20 +45,16 @@ def GetAudioVisualMetadata(path_str: str) -> tuple[dict, list]:
+ 		warnings.append(f"Error encountered when collecting metadata for '{path_str}' - \nException: {exc}")
+ 		return ({}, warnings)
+ 	
+-def InvokeFFProbe(tar_file: str) -> str:
+-	command = f"{os.path.dirname(os.path.abspath(__file__))}/Tools/FFMPEG/bin/ffprobe.exe '{tar_file}' -print_format json -show_format"
+-	result = subprocess.run(['powershell.exe', '-Command', command], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
++def InvokeFFProbe(ffprobe_path: str, tar_file: str) -> str:
++	# Invoked directly as an argument list (no shell/powershell involved) so this behaves identically on
++	# Windows, macOS, and Linux, and so file paths containing spaces or quotes don't need special escaping
++	result = subprocess.run(
++		[ffprobe_path, tar_file, "-print_format", "json", "-show_format"],
++		stdout=subprocess.PIPE, stderr=subprocess.PIPE
++	)
+ 
+ 	# Normally we'd evaluate the return to see if errors are present in stderr, but FFProbe utilizes stderr to return
+ 	# information. This means we can't glean error info unless we were to scan the output which is unreliable.
+ 	#
+ 	# For now, we'll ignore stderr, but if this causes genuine issues in the future then we can explore further.
+-	return result.stdout
+-	"""
+-	print("\n", result.stdout, "\n")
+-	if result.stderr:
+-		print("Error invoking FFProbe: ", result.stderr, flush=True)
+-		return b""
+-	else:
+-		return result.stdout
+-	"""
+\ No newline at end of file
++	return result.stdout
+\ No newline at end of file
+diff --git a/UI/Primitives/index_file_selector.py b/UI/Primitives/index_file_selector.py
+index 12690cc..a2cd537 100644
+--- a/UI/Primitives/index_file_selector.py
++++ b/UI/Primitives/index_file_selector.py
+@@ -1,3 +1,5 @@
++import os
++
+ from qtpy import QtWidgets, QtCore, QtGui
+ 
+ 
+@@ -37,7 +39,7 @@ class IndexFileSelectionInput(QtWidgets.QWidget):
+ 		)
+ 
+ 		if result[0]:
+-			self.input_widget.setText(result[0].replace("/", "\\"))
++			self.input_widget.setText(os.path.normpath(result[0]))
+ 
+ 
+ class IndexFileSaveInput(QtWidgets.QWidget):
+@@ -76,4 +78,4 @@ class IndexFileSaveInput(QtWidgets.QWidget):
+ 		)
+ 
+ 		if result[0]:
+-			self.input_widget.setText(result[0].replace("/", "\\"))
+\ No newline at end of file
++			self.input_widget.setText(os.path.normpath(result[0]))
+\ No newline at end of file
+diff --git a/UI/configuration.py b/UI/configuration.py
+index 5ef2c4a..f6ed662 100644
+--- a/UI/configuration.py
++++ b/UI/configuration.py
+@@ -197,7 +197,7 @@ class ConfigurationInput(QtWidgets.QWidget):
+ 		)
+ 
+ 		if result:
+-			self.input_widget.setText(result.replace("/", "\\"))
++			self.input_widget.setText(os.path.normpath(result))
+ 
+ 
+ class ConfigurationCheckboxInput(QtWidgets.QWidget):
+diff --git a/ui.py b/ui.py
+index b5480d1..b29a2c1 100644
+--- a/ui.py
++++ b/ui.py
+@@ -33,7 +33,7 @@ class MetaGenUI:
+ 		self.main_window.resize(QtCore.QSize(1080, 720))
+ 		self.main_window.setWindowTitle(f"MetaGen v{settings.metagen_version}")
+ 
+-		QtCore.QDir.addSearchPath("UIContent", f"{settings.root}\\UIContent")
++		QtCore.QDir.addSearchPath("UIContent", f"{settings.root}/UIContent")
+ 
+ 		theme_file = QtCore.QFile("UIContent:Theme_Dark.css")
+ 		if theme_file.open(QtCore.QIODevice.OpenModeFlag.ReadOnly):

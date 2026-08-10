@@ -197,7 +197,7 @@ class ConfigurationInput(QtWidgets.QWidget):
 		)
 
 		if result:
-			self.input_widget.setText(result.replace("/", "\\"))
+			self.input_widget.setText(os.path.normpath(result))
 
 
 class ConfigurationCheckboxInput(QtWidgets.QWidget):
