@@ -61,10 +61,18 @@ def FormatSize(size):
 	return "SIZE_NOT_SUPPORTED"
 
 
-def FormatConfigText(config_str: str) -> configparser.RawConfigParser:
-	""" Converts the provided string into a Configuration object and returns it """
+def FormatConfigText(config_str: str, fallback_section: str = "default") -> configparser.RawConfigParser:
+	"""
+	Converts the provided string into a Configuration object and returns it. If the provided str is formatted
+	as config text but is missing the header, 'fallback_section' is added to make it valid 
+	"""
 	config = configparser.RawConfigParser()
-	config.read_string(config_str)
+	
+	try:
+		config.read_string(config_str)
+	except configparser.MissingSectionHeaderError:
+		config.read_string(f"[{fallback_section}]\n{config_str}")
+		
 	return config
 
 
@@ -93,7 +101,30 @@ def ComputeFileHash(file_path: str):
 
 	return hash_func.hexdigest()
 
+def DecodeToolOutput(text: bytes) -> str:
+	""" 
+	Helper function to attempt to decode metadata text that may come in a plethora of 
+	languages or special characters.
+	"""
+	if not text:
+		return ""
+	
+	if text.startswith(b"\xff\xfe") or text.startswith(b"\xfe\xff"):
+		return text.decode("utf-16", errors="replace")
 
+	if text.startswith(b"\xef\xbb\xbf"):
+		return text.decode("utf-8-sig", errors="replace")
+
+	try:
+		return text.decode("utf-8")
+	
+	except UnicodeDecodeError:
+		# If unicode fails, we may be in trouble. Attempt a few legacy windows formats as a last ditch chance
+		try:
+			return text.decode("mbcs")
+		except UnicodeDecodeError:
+			return text.decode("latin-1", errors="replace")
+		
 def ValidateIndexCSV(file_path: str) -> bool:
 	""" Validates and returns whether the given file path is a MetaGen index file """
 	valid_index = True

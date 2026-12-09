@@ -6,16 +6,24 @@
 <p align="center"><em>A Filesystem Indexing Tool Designed to Support the Preservation of Projects</em></p>
 
 # What is 'MetaGen'?
-MetaGen is a tool written in Python with a GUI in PySide that scans file directories, collects metadata about every file it finds, and compiles that information into a large .csv file called an "Index". It uses an Extensions system to compartmentalize and execute per-file type processing logic to collect unique file metadata that would be otherwise be tedious to acquire.
+MetaGen is a tool written in Python with a GUI in PySide that scans file directories, collects metadata about every file it finds, and compiles that information into a large .csv file called an "Index". It uses open libraries like Mutagen and packaged binaries like the various PlayStation platform SDKs to collect unique file metadata that would be tedious to collect otherwise.
 
 # Setup
+### Downloading a Compiled Release
+<span style="color:red;">**Note**</span>: Compiled releases are few and far between to ensure stability. If you want the latest changes, it is recommend to follow the development workflow outlined in **Setting up a Development Environment**.
 
-### Setting up the Development Environment
+1. Go to the 'Releases' page of the repository
+2. Select the Latest release
+3. Download the .zip file and unzip it locally
+4. Follow the steps in the **Downloading Prerequisite Tools** section
+4. Run the `metagen.exe` file. 
+
+### 1B - Setting up the Development Environment
 1. Download the required version of Python (See the version badge at the top of this README for the exact version)
 
 2. Clone the MetaGen repository by running:
     ```
-    git clone https://github.com/sonyinteractive/metagen.git
+    git clone <https_url>
     ```
 
 3. Follow the steps in the **Downloading Prerequisite Tools** section
@@ -85,6 +93,9 @@ Extensions define what file formats they support, and the unique processing logi
 Please refer to the following table for all native Extensions and their respective download instructions
 
 ### Extensions List
-| Name | Third-Party Tools Download Link | Instructions
+| Name | Tool Download Link | Instructions
 | -------- | -------- | -------- |
-| AudioVisual | https://www.gyan.dev/ffmpeg/builds/  | 1. Download the latest 'Full' build zip <br> 2. Extract the .zip contents add it to the `Extensions/AudioVisual/Tools` folder under the folder name `FFMPEG`
+| AudioVisual | https://www.gyan.dev/ffmpeg/builds/  | 1. Download the latest 'Full' build zip <br> 2. Extract the .zip contents add it to the `Extensions/AudioVisual/Tools` folder under the folder name `FFMPEG`<br><br>Alternatively, if you have have 'ffprobe' in PATH, it will be used instead.
+| Image | https://exiftool.org/  | 1. Download the latest zip based on your OS <br> 2. Extract the .zip contents, excluding the version-specific folder and add it to the `Extensions/Image/Tools` folder under the folder name `ExifTool`
+| Document | https://exiftool.org/  | 1. Download the latest zip based on your OS <br> 2. Extract the .zip contents, excluding the version-specific folder and add it to the `Extensions/Documents/Tools` folder under the folder name `ExifTool`
+| Game Builds | Requires Specialized Platform Creator Accounts  | Since this extension uses tools gated by privileged access, I can not provide instructions. If you have legal access to the SDK tools for the supported platforms, either contact me or review the code for the corresponding invocations. 

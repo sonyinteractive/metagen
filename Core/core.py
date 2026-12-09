@@ -1,5 +1,5 @@
 import os
-import csv, json
+import csv, json, copy
 import time, datetime
 from pathlib import Path
 import multiprocessing
@@ -43,12 +43,17 @@ class MetaGen():
 		# Peformance Analysis
 		self.enable_performance_analysis = True
 		self.hash_gen_time = 0  # In seconds
-	
+
 	def RunIndexGeneration(self, project_file: str, enable_performance_analysis: bool = False):
 		""" Executes the index generation process. This is the core feature loop of MetaGen, accessible by either the GUI or CLI"""
 		if enable_performance_analysis:
 			self.enable_performance_analysis = enable_performance_analysis
 			self.log_callback("Performance Analysis Enabled - Report will contain additional details")
+
+		# Ensure the project configuration is correct and doesn't have invalid or outdated values
+		if(not self.ValidateProjectConfiguration()):
+			self.log_callback("Project Validation Failed - Index Generation Cancelled!")
+			return
 		
 		# Prepare dependencies and ensure dependencies are available
 		self.PrepareWorkingState(project_file)
@@ -58,11 +63,11 @@ class MetaGen():
 		self.log_callback("Collecting files to process...")
 		if settings.active_project_data["Configuration"]["Index Filter"]:
 			self.ParseTree(
-				full_path=utils.GetLongPath(settings.active_project_data["Configuration"]["Index Filter"])
+				full_path=utils.GetLongPath(settings.GetConfigurationPath("Index Filter"))
 			)
 		else:
 			self.ParseTree(
-				full_path=utils.GetLongPath(settings.active_project_data["Configuration"]["Archive Root"]),
+				full_path=utils.GetLongPath(settings.GetArchiveRoot()),
 			)
 		self.log_callback("Total files to be processed: " + str(self.recorded_file_count))
 
@@ -75,14 +80,19 @@ class MetaGen():
 			self.log_callback("Processing Complete!")
 
 			# Export the directory index to disk
-			self.log_callback("Exporting results to: '" + settings.active_project_data["Configuration"]["Index Output"] + "'...")
-			if not self.Export(settings.active_project_data["Configuration"]["Index Output"]):
+			index_output = settings.GetConfigurationPath("Index Output")
+			output_path = Path(index_output)
+			if not index_output or not output_path.parent.is_dir() or output_path.is_dir():
+				index_output = settings.default_index_name
+				self.log_callback(f"'Index Output' is unset or invalid. Falling back to {index_output}")
+
+			self.log_callback("Exporting results to: '" + index_output + "'...")
+			if not self.Export(index_output):
 				self.log_callback("Export Failed!")
 				return
 			self.ExportLog("MetaGen_Warnings.txt")
 			self.log_callback("Export Complete!")
 			
-
 		end_time = time.time()
 
 		# Print a report to stdout
@@ -96,7 +106,8 @@ class MetaGen():
 			self.log_callback("Total hash generation time: " + str(datetime.timedelta(seconds=self.hash_gen_time)))
 		self.log_callback("---------------------")
 		self.log_callback("Total warnings: " + str(len(self.warnings)))
-		self.log_callback("Warning log can be found in: " + fr"{os.path.dirname(__file__)}\MetaGen_Warnings.txt")
+		if not settings.active_project_data['Configuration']['Enable Preview Mode']:
+			self.log_callback(f"Warning log can be found in: {os.path.abspath('MetaGen_Warnings.txt')}")
 		self.log_callback("---------------------")
 
 	def RunPreviewGeneration(self, project_file: str):
@@ -104,6 +115,18 @@ class MetaGen():
 		Generate preview assets for targeted files. This runs the same multi-processing logic as the index generation flow.
 		Note: This can result in a significant amount of data creation, and must be ran with caution
 		"""
+		# Ensure the project configuration is correct and doesn't have invalid or outdated values
+		if(not self.ValidateProjectConfiguration()):
+			self.log_callback("Project Validation Failed - Preview Generation Cancelled!")
+			return
+
+		# Additionally, preview generation needs an explicit path for output or we run the risk of
+		# overloading disk space by accident which would be a bad user experience
+		preview_output_directory = settings.GetConfigurationPath("Preview Output Directory")
+		if not os.path.isdir(preview_output_directory):
+			self.log_callback("Invalid Configuration - 'Preview Output Directory' is either not set or doesn't exist")
+			return
+
 		# Prepare dependencies and ensure dependencies are available
 		self.PrepareWorkingState(project_file)
 
@@ -112,14 +135,14 @@ class MetaGen():
 		self.log_callback("Collecting files to process...")
 		if settings.active_project_data["Configuration"]["Preview Filter"]:
 			self.ParseTree(
-				full_path=utils.GetLongPath(settings.active_project_data["Configuration"]["Preview Filter"])
+				full_path=utils.GetLongPath(settings.GetConfigurationPath("Preview Filter"))
 			)
 		else:
 			self.ParseTree(
-				full_path=utils.GetLongPath(settings.active_project_data["Configuration"]["Archive Root"]),
+				full_path=utils.GetLongPath(settings.GetArchiveRoot()),
 			)
 		self.log_callback("Total files to be processed: " + str(self.recorded_file_count))
-
+		
 		# Process the files and generate their preview files
 		self.log_callback("Beginning preview generation process...")
 		self.ProcessPreviews()
@@ -141,8 +164,46 @@ class MetaGen():
 		self.log_callback("Total time: " + str(datetime.timedelta(seconds=(end_time - start_time))))
 		self.log_callback("---------------------")
 		self.log_callback("Total warnings: " + str(len(self.warnings)))
-		self.log_callback("Warning log can be found in: " + fr"{os.path.dirname(__file__)}\MetaGen_Warnings.txt")
+		self.log_callback(f"Warning log can be found in: {os.path.abspath('MetaGen_Warnings.txt')}")
 		self.log_callback("---------------------")
+
+	def ValidateProjectConfiguration(self) -> bool:
+		""" Ensure the project configuration values are valid, paths exist, etc """
+		was_successful = True
+
+		# Check the Title ID
+		if not settings.active_project_data["Configuration"]["Title Unique ID"]:
+			self.log_callback("Invalid Configuration - 'Title ID' not set")
+			was_successful = False
+
+		root = settings.GetArchiveRoot()
+		if not root or not os.path.exists(root):
+			self.log_callback("Invalid Configuration - 'Archive Root' is either not set or doesn't exist")
+			was_successful = False
+
+		# Index filter is optional, so only complain if it is set AND invalid
+		index_filter = settings.GetConfigurationPath("Index Filter")
+		if(index_filter):
+			if not os.path.exists(index_filter):
+				self.log_callback("Invalid Configuration - 'Index Filter' is set but doesn't exist")
+				was_successful = False
+
+			elif not Path(index_filter).is_relative_to(settings.GetArchiveRoot()):
+				self.log_callback("Invalid Configuration - 'Index Filter' is not within the Archive Root")
+				was_successful = False
+
+		# Preview filter is optional, so only complain if it is set AND invalid
+		preview_filter = settings.GetConfigurationPath("Preview Filter")
+		if(preview_filter):
+			if not os.path.exists(preview_filter):
+				self.log_callback("Invalid Configuration - 'Preview Filter' is set but doesn't exist")
+				was_successful = False
+
+			elif not Path(preview_filter).is_relative_to(settings.GetArchiveRoot()):
+				self.log_callback("Invalid Configuration - 'Preview Filter' is not within the Archive Root")
+				was_successful = False
+
+		return was_successful
 
 	def PrepareWorkingState(self, project_file: str):
 		""" Prepares the working state, validating that the provided project file is legal and loading all available extensions """
@@ -187,7 +248,7 @@ class MetaGen():
 						if item_path.suffix not in settings.file_type_exclusions:
 							# Process any applicable context mappings
 							local_mappings = ""
-							rel_path = settings.GetRelativePath(str(item_path))
+							rel_path = settings.GetPathRelativeToArchiveRoot(str(item_path))
 							if rel_path in settings.active_project_data['ContextMappings']:
 								local_mappings = settings.active_project_data['ContextMappings'][rel_path].replace(" ", "")
 							else:
@@ -212,7 +273,7 @@ class MetaGen():
 					else:
 						# Process any applicable context mappings
 						local_mappings = ""
-						rel_path = settings.GetRelativePath(str(item_path))
+						rel_path = settings.GetPathRelativeToArchiveRoot(str(item_path))
 						if rel_path in settings.active_project_data['ContextMappings']:
 							local_mappings = settings.active_project_data['ContextMappings'][rel_path].replace(" ", "")
 						else:
@@ -256,6 +317,15 @@ class MetaGen():
 			initializer=_InitializeFileProcessorWorker,
 			initargs=(worker_state,),
 		)
+
+		# Create a copy of the project data so we can modify it for the benefit of worker execution
+		modified_project_data = copy.deepcopy(settings.active_project_data)
+
+		# Ensure path values are all absolute to avoid workers having to convert them
+		modified_project_data["Configuration"]["Archive Root"] = settings.GetArchiveRoot()
+		modified_project_data["Configuration"]["Index Filter"] = settings.GetConfigurationPath("Index Filter")
+		modified_project_data["Configuration"]["Index Output"] = settings.GetConfigurationPath("Index Output")
+
 		try:
 			# Attempt to register the workers created by the pool before we start core processing. Since worker 
 			# processes are asynchronously created, we can't guarentee they'll have added themselves to 
@@ -267,7 +337,7 @@ class MetaGen():
 				_CollectMetadataWithWorkerState, 
 				zip(
 					self.files_to_process, 
-					repeat(settings.active_project_data), 
+					repeat(modified_project_data), 
 					repeat(self.file_context_mappings), 
 				), 
 				1
@@ -312,6 +382,15 @@ class MetaGen():
 			initializer=_InitializeFileProcessorWorker,
 			initargs=(worker_state,),
 		)
+
+		# Create a copy of the project data so we can modify it for the benefit of worker execution
+		modified_project_data = copy.deepcopy(settings.active_project_data)
+		
+		# Ensure path values are all absolute to avoid workers having to convert them
+		modified_project_data["Configuration"]["Archive Root"] = settings.GetArchiveRoot()
+		modified_project_data["Configuration"]["Preview Filter"] = settings.GetConfigurationPath("Preview Filter")
+		modified_project_data["Configuration"]["Preview Output Directory"] = settings.GetConfigurationPath("Preview Output Directory")
+
 		try:
 			# Attempt to register the workers created by the pool before we start core processing. Since worker 
 			# processes are asynchronously created, we can't guarentee they'll have added themselves to 
@@ -323,7 +402,7 @@ class MetaGen():
 				_GeneratePreviewsWithWorkerState, 
 				zip(
 					self.files_to_process, 
-					repeat(settings.active_project_data),		
+					repeat(modified_project_data),		
 				), 
 				1
 			)

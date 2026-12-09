@@ -1,0 +1,22 @@
+{
+    "playstation_pkg": {
+      	"asset_type": "Build",
+      	"processor": "GetPlayStationPKGMetadata",
+      	"formats": [".pkg"]
+    },
+    "playstation_iso": {
+      	"asset_type": "Build",
+      	"processor": "GetPlayStationISOMetadata",
+      	"formats": [".iso"]
+    },
+    "xbox_xvc": {
+      	"asset_type": "Build",
+      	"processor": "GetXboxXVCMetadata",
+      	"formats": [".xvc"]
+    },
+    "switch_nsp": {
+      	"asset_type": "Build",
+      	"processor": "GetSwitchNSPMetadata",
+      	"formats": [".nsp"]
+    }
+}

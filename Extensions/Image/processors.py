@@ -1,63 +1,71 @@
 import json
 import subprocess
 import os
+import shutil
 from enum import Enum
 from pathlib import Path
 import PIL
+import exiftool
 
 from Core import settings, utils
 
-# At the time of writing, there is no known image metadata database that can be queried 
-# (outside of common EXIF data which isn't always applicable), and so common data like this needs to be 
-# manually supported
-class ImageMetadata(Enum):
-	WIDTH = 0,
-	HEIGHT = 1,
-	DPI = 2,
-	BITDEPTH = 3
-	
-def GetImageMetadata(path_str: str) -> tuple[dict, list]:
+def GetImageMetadata(path_str: str) -> tuple[dict, str, list]:
 	warnings = []
 
-	# PIL uses a pixel limit to prevent consuming too much memory when loading images. Normally
-	# this ensures security against certain cyberware attacks, but since we can (probably) trust
-	# the data we're consuming, we can disable this limit
-	from PIL import Image, ExifTags
-	Image.MAX_IMAGE_PIXELS = None
+	tool_path = str(
+		Path(__file__).resolve().parent
+		/ "Tools"
+		/ "ExifTool"
+		/ "exiftool(-k).exe"
+	)
 
+	# First check if the pre-requisites processing tools are available
+	if not Path(tool_path).is_file():
+
+		# Not found locally. Check PATH (This may lead to an older version reference) 
+		tool_path = (
+			shutil.which("exiftool")
+			or shutil.which("exiftool(-k).exe")
+		)
+
+		if tool_path is None:
+			warnings.append(
+				"Prerequisite Tools Unavailable for Extension 'Image': "
+				"ExifTool was not found in Tools/ExifTool or PATH."
+			)
+			return ({}, '', warnings)
+	
 	try:
 		md = {}
-		image_file = Image.open(path_str)
+		# If exiftool is not on your PATH, specify it: ExifToolHelper(executable="/path/to/exiftool")
+		with exiftool.ExifToolHelper(executable=tool_path, encoding="utf-8") as exif_tool:
 
-		# Process EXIF tags which house any piece of metadata about images we could ask for
-		for tag, key in image_file.getexif().items():
-			if tag in ExifTags.TAGS:
-				md[ExifTags.TAGS[tag]] = key
-		
-		# Get Dimensions (if not present in EXIF data)
-		if "ImageWidth" not in md and "ImageHeight" not in md:
-			md[ImageMetadata.WIDTH.name] = f"{image_file.width}"
-			md[ImageMetadata.HEIGHT.name] = f"{image_file.height}"
+			# Take the first file results only, since the return is a list
+			md = exif_tool.get_metadata(path_str)[0]
 
-		# Get DPI (if not present in EXIF data)
-		if "XResolution" not in md and "YResolution" not in md:
-			try:
-				md[ImageMetadata.DPI.name] = str(round(image_file.info['dpi'][0]))
-			except KeyError:
-				# DPI key isn't often present, and so we have an extra catch for this being a problem
-				pass
+			# Exif encodes a number of redundant pieces of data such as file path, file name, etc. In some cases
+			# it adds it multiple times. Since these elements are already tracked natively by MetaGen's core,
+			# remove it from the returned data
+			redundant_keys = [
+				"SourceFile", 
+				"File:FileSize",
+				"File:FileName",
+				"File:Directory",
+				"File:FileTypeExtension",
+				"File:FileType"
+			]
+			for key in redundant_keys:
+				if key in md:
+					md.pop(key)
 
-		# Get BitDepth
-		modes_to_bd = {"1": 1, "L": 8, "P": 8, "RGB": 24, "RGBA": 32, "CMYK": 32, "YCbCr": 24, "LAB": 24, "HSV": 24, "I": 32, "F": 32, "I;16": 16, "I;16B": 16, "I;16L": 16, "I;16S": 16, "I;16BS": 16, "I;16LS": 16, "I;32": 32, "I;32B": 32, "I;32L": 32, "I;32S": 32, "I;32BS": 32, "I;32LS": 32}
-		md[ImageMetadata.BITDEPTH.name] = modes_to_bd[str(image_file.mode)]
+			#@TODO: Investigate adding validation as taking document metadata wholesale without review is likely a bad idea
 
-		return (md, warnings)
-	except PIL.UnidentifiedImageError:
-		warnings.append(f"Could not open image due to possibly corruption - Unable to collect metadata for: '{path_str}'")
-		return ({}, warnings)
+		return (md, '', warnings)
+	
 	except Exception as exc:
 		warnings.append(f"Error encountered when collecting metadata for '{path_str}' - \nException: {exc}")
-		return ({}, warnings)
+		return ({}, '', warnings)
+	
 	
 def GenerateImagePreview(path_str: str, output_dir: str) -> tuple[bool, list]:
 	""" 

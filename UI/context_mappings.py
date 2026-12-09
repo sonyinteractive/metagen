@@ -66,7 +66,7 @@ class ContextMappings(QtWidgets.QWidget):
 
 		# Record the mappings alongside the matching item
 		self.archive_model.setData(selected_index.siblingAtColumn(self.archive_model.columnCount() - 1), mappings,  2)
-		self.archive_model.active_mappings[settings.GetRelativePath(self.archive_model.filePath(selected_index))] = mappings
+		self.archive_model.active_mappings[settings.GetPathRelativeToArchiveRoot(self.archive_model.filePath(selected_index))] = mappings
 
 		self.SIG_USER_UPDATE.emit()
 
@@ -100,7 +100,7 @@ class ContextMappings(QtWidgets.QWidget):
 					QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No
 				) 
 				if answer == QtWidgets.QMessageBox.StandardButton.Yes:
-					deepcopy_tar = settings.GetRelativePath(self.archive_model.filePath(selected_index))
+					deepcopy_tar = settings.GetPathRelativeToArchiveRoot(self.archive_model.filePath(selected_index))
 					
 					# Get the extracted folder name from the clipboard
 					deepcopy_src = clipboard_data.removeprefix(f"[{self.CLIPBOARD_DEEPCOPY_VALIDATION_ID}]")
@@ -127,7 +127,7 @@ class ContextMappings(QtWidgets.QWidget):
 		selected_file_path = self.archive_model.filePath(selected_index)
 
 		if os.path.isdir(selected_file_path):
-			pyperclip.copy(f"[{self.CLIPBOARD_DEEPCOPY_VALIDATION_ID}]{settings.GetRelativePath(selected_file_path)}")
+			pyperclip.copy(f"[{self.CLIPBOARD_DEEPCOPY_VALIDATION_ID}]{settings.GetRelatiGetPathRelativeToArchiveRootvePathToArchiveRoot(selected_file_path)}")
 		else:
 			self.SIG_LOG.emit("Unable to Deep Copy - This operation only works on Folders")
 
@@ -139,13 +139,14 @@ class ContextMappings(QtWidgets.QWidget):
 		self.archive_tree.setVisible(True)
 		
 		# Set the tree root so the file system is loaded
-		if not settings.active_project_data['Configuration']['Archive Root']:
+		abs_archive_root = settings.GetArchiveRoot()
+		if not abs_archive_root:
 			self.SIG_LOG.emit("Unable to reload the file system - the 'Archive Root' is not set.")
-		elif not os.path.exists(settings.active_project_data['Configuration']['Archive Root']):
+		elif not os.path.exists(abs_archive_root):
 			self.SIG_LOG.emit("Unable to reload the file system - the 'Archive Root' does not exist.")
 		else:
-			self.archive_model.setRootPath(settings.active_project_data['Configuration']['Archive Root'])
-			self.archive_tree.setRootIndex(self.archive_model.index(settings.active_project_data['Configuration']['Archive Root']))
+			self.archive_model.setRootPath(abs_archive_root)
+			self.archive_tree.setRootIndex(self.archive_model.index(settings.GetArchiveRoot()))
 
 		self.archive_model.active_mappings = settings.active_project_data['ContextMappings']
 
@@ -207,7 +208,7 @@ class ArchiveModel(QtGui.QFileSystemModel):
 			if role == QtCore.Qt.ItemDataRole.DisplayRole or role == QtCore.Qt.ItemDataRole.EditRole:
 				# Lookup the mappings for this path if applicable
 				full_path = self.filePath(index)
-				path_lookup = settings.GetRelativePath(full_path)
+				path_lookup = settings.GetPathRelativeToArchiveRoot(full_path)
 				if path_lookup in self.active_mappings:
 					return self.active_mappings[path_lookup]
 				

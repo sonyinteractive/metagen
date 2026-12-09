@@ -1,10 +1,17 @@
-from typing import Tuple
-
-from qtpy import QtWidgets, QtCore, QtGui
 import os
+from typing import Tuple
+from pathlib import Path
+from enum import Enum
+from qtpy import QtWidgets, QtCore, QtGui
 
 from Core import settings
 
+""" An enum representing the different types of input browsers that can be used to simplify path specification """
+class FileBrowserType(Enum):
+	NoBrowser = 0
+	ExistingFile = 1
+	ExistingFolder = 2
+	NewFile = 3
 
 class Configuration(QtWidgets.QWidget):
 	SIG_USER_UPDATE = QtCore.Signal()
@@ -51,11 +58,11 @@ class Configuration(QtWidgets.QWidget):
 		# are created manually to allow finer control
 		self.config_tree.AddSectionHeader("Project Details", True)
 		self.title_id_item = self.config_tree.AddItem("Title Unique ID", data["Title Unique ID"])
-		self.archive_root_item = self.config_tree.AddItem("Archive Root", data["Archive Root"], True)
+		self.archive_root_item = self.config_tree.AddItem("Archive Root", data["Archive Root"], FileBrowserType.ExistingFolder)
 		
 		self.config_tree.AddSectionHeader("Index Generation")
-		self.index_filter_item = self.config_tree.AddItem("Index Filter", data["Index Filter"],True)
-		self.index_output_item = self.config_tree.AddItem("Index Output", data["Index Output"])
+		self.index_filter_item = self.config_tree.AddItem("Index Filter", data["Index Filter"], FileBrowserType.ExistingFolder)
+		self.index_output_item = self.config_tree.AddItem("Index Output", data["Index Output"], FileBrowserType.NewFile)
 		self.enable_preview_mode = self.config_tree.AddCheckboxItem(
 			"Enable Preview Mode", 
 			data["Enable Preview Mode"], 
@@ -63,8 +70,8 @@ class Configuration(QtWidgets.QWidget):
 		)
 
 		self.config_tree.AddSectionHeader("Asset Tools")
-		self.preview_filter_item = self.config_tree.AddItem("Preview Filter", data["Preview Filter"],True)
-		self.preview_output = self.config_tree.AddItem("Preview Output Directory", data["Preview Output Directory"], True)
+		self.preview_filter_item = self.config_tree.AddItem("Preview Filter", data["Preview Filter"], FileBrowserType.ExistingFolder)
+		self.preview_output = self.config_tree.AddItem("Preview Output Directory", data["Preview Output Directory"], FileBrowserType.ExistingFolder)
 		
 		self.config_tree.AddSectionHeader("Debugging Toggles")
 		self.enable_perf_analysis = self.config_tree.AddCheckboxItem("Enable Performance Analysis", data["Enable Performance Analysis"])
@@ -85,19 +92,6 @@ class Configuration(QtWidgets.QWidget):
 
 		return data_to_return
 
-	def ValidateConfiguration(self) -> bool:
-		""" Return a bool for whether the configuration inputs contain malformed or invalid values """
-		if not self.config_tree.itemWidget(self.title_id_item, 1).Get():
-			QtWidgets.QMessageBox.about(self, "Invalid Configuration", "Invalid 'Title ID'. Please check the configuration settings")
-		elif not os.path.exists(self.config_tree.itemWidget(self.archive_root_item, 1).Get()):
-			QtWidgets.QMessageBox.about(self, "Invalid Configuration", "Invalid 'Archive Root'. Please check the configuration settings")
-		elif not self.config_tree.itemWidget(self.index_output_item, 1).Get():
-			QtWidgets.QMessageBox.about(self, "Invalid Configuration", "Invalid 'Index Output'. Please check the configuration settings")
-		else:
-			return True
-		return False
-
-
 class ConfigurationTree(QtWidgets.QTreeWidget):
 	SIG_USER_UPDATE = QtCore.Signal()
 
@@ -116,13 +110,13 @@ class ConfigurationTree(QtWidgets.QTreeWidget):
 		self.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.NoSelection)
 		self.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
 
-	def AddItem(self, name: str, value: str = "", use_browser: bool = False) -> QtWidgets.QTreeWidgetItem:
+	def AddItem(self, name: str, value: str = "", browser: FileBrowserType = FileBrowserType.NoBrowser) -> QtWidgets.QTreeWidgetItem:
 		""" Wrapper for adding basic text input items into the configuration table """
 		new_item = QtWidgets.QTreeWidgetItem()
 		self.addTopLevelItem(new_item)
 		new_item.setText(0, name)
 
-		input_widget = ConfigurationInput(value, use_browser)
+		input_widget = ConfigurationInput(value, browser)
 		input_widget.SIG_USER_UPDATE.connect(self.SIG_USER_UPDATE)
 		self.setItemWidget(new_item, 1, input_widget)
 
@@ -166,7 +160,7 @@ class ConfigurationInput(QtWidgets.QWidget):
 	A custom wrapper for an input widget in the configuration tree. This is used to ensure the selection and focus
 	system doesn't allow on-hover activation when input widgets are added directly to item views
 	"""
-	def __init__(self, value: str = "", use_browser: bool = False):
+	def __init__(self, value: str = "", browser: FileBrowserType = FileBrowserType.NoBrowser):
 		super().__init__()
 
 		self.entry_layout = QtWidgets.QHBoxLayout(self)
@@ -177,27 +171,60 @@ class ConfigurationInput(QtWidgets.QWidget):
 		self.input_widget.textChanged.connect(self.SIG_USER_UPDATE)
 		self.entry_layout.addWidget(self.input_widget)
 
-		if use_browser:
-			self.file_select_button = QtWidgets.QToolButton()
-			self.file_select_button.setObjectName("non-toolbar")
-			self.file_select_button.clicked.connect(self.OpenFileBrowser)
+		if browser:
+			match(browser):
+				case FileBrowserType.ExistingFolder:
+					# Create a browser folder for searching for a folder that already exists
+					self.file_select_button = QtWidgets.QToolButton()
+					self.file_select_button.setObjectName("non-toolbar")
+					self.file_select_button.clicked.connect(self.SelectExistingFolderBrowser)
 
-			icon = QtGui.QIcon()
-			icon.addPixmap(QtGui.QPixmap("UIContent:Folder.png"), QtGui.QIcon.Mode.Normal)
-			self.file_select_button.setIcon(icon)
-			self.entry_layout.addWidget(self.file_select_button)
+					icon = QtGui.QIcon()
+					icon.addPixmap(QtGui.QPixmap("UIContent:Folder.png"), QtGui.QIcon.Mode.Normal)
+					self.file_select_button.setIcon(icon)
+					self.entry_layout.addWidget(self.file_select_button)
+
+				case FileBrowserType.NewFile:
+					# Create a file browser for specifying a new file in an existing folder to create
+					self.file_select_button = QtWidgets.QToolButton()
+					self.file_select_button.setObjectName("non-toolbar")
+					self.file_select_button.clicked.connect(self.SelectNewFileBrowser)
+
+					icon = QtGui.QIcon()
+					icon.addPixmap(QtGui.QPixmap("UIContent:File.png"), QtGui.QIcon.Mode.Normal)
+					self.file_select_button.setIcon(icon)
+					self.entry_layout.addWidget(self.file_select_button)
 
 	def Get(self):
 		return self.input_widget.text()
 
-	def OpenFileBrowser(self):
+	def SelectExistingFolderBrowser(self):
 		result = QtWidgets.QFileDialog.getExistingDirectory(
 			parent=self,
 			caption="Choose a Directory"
 		)
 
 		if result:
-			self.input_widget.setText(result.replace("/", "\\"))
+			abs_path = result.replace("/", "\\")
+			try:
+				rel_path = str(os.path.relpath(abs_path, Path(settings.active_project).parent))
+			except ValueError:
+				rel_path = abs_path
+			self.input_widget.setText(rel_path)
+
+	def SelectNewFileBrowser(self):
+		selected_url, assigned_filter = QtWidgets.QFileDialog.getSaveFileUrl(
+			parent=self,
+			caption="Choose a File Name to Create in the Chosen Directory"
+		)
+
+		if selected_url.isValid() and not selected_url.isEmpty():
+			abs_path = selected_url.toLocalFile()
+			try:
+				rel_path = str(os.path.relpath(abs_path, Path(settings.active_project).parent))
+			except ValueError:
+				rel_path = abs_path
+			self.input_widget.setText(rel_path)
 
 
 class ConfigurationCheckboxInput(QtWidgets.QWidget):

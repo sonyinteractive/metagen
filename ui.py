@@ -225,6 +225,7 @@ class MetaGenUI:
 		if settings.active_project:
 			# Check if the configuration settings have changed but have not been saved. If so, prompt the user to confirm as this
 			# can lead to a misunderstanding
+			#@TODO: Check if there is a smarter way to check for unsaved configuration settings than leaning on the tab icon. It's simple enough, but uh, kind of gross as well
 			if not self.main_tab_widget.tabIcon(0).isNull():
 				answer = QtWidgets.QMessageBox.question(
 					self.main_window,
@@ -244,22 +245,21 @@ class MetaGenUI:
 			)
 
 			if answer == QtWidgets.QMessageBox.StandardButton.Yes:
-				if self.configuration.ValidateConfiguration():
-					self.logger.Clear()
+				self.logger.Clear()
 
-					# Start an instance of MetaGen on a second thread so it won't lock the main thread, 
-					# and will allow GUI updates to continue
-					self.mg_worker = MetaGenWorker(MetaGenCoreFunctions.GenerateIndex)
-					self.mg_worker.SIG_FILE_SCAN_ENDED
-					self.mg_worker.finished.connect(self.MetaGenThreadFinished)
-					self.mg_worker.SIG_LOG.connect(self.logger.Log)
-					self.mg_worker.SIG_FILE_SCAN_STARTED.connect(self.monitor.RegisterOrUpdateProcess)
-					self.mg_worker.SIG_FILE_SCAN_ENDED.connect(self.monitor.DeregisterProcess)
-					self.mg_worker.start()
+				# Start an instance of MetaGen on a second thread so it won't lock the main thread, 
+				# and will allow GUI updates to continue
+				self.mg_worker = MetaGenWorker(MetaGenCoreFunctions.GenerateIndex)
+				self.mg_worker.SIG_FILE_SCAN_ENDED
+				self.mg_worker.finished.connect(self.MetaGenThreadFinished)
+				self.mg_worker.SIG_LOG.connect(self.logger.Log)
+				self.mg_worker.SIG_FILE_SCAN_STARTED.connect(self.monitor.RegisterOrUpdateProcess)
+				self.mg_worker.SIG_FILE_SCAN_ENDED.connect(self.monitor.DeregisterProcess)
+				self.mg_worker.start()
 
-					# Start polling the MetaGen process so we can refresh the monitor
-					self.monitor_timer.timeout.connect(self.PollWorkerState)
-					self.monitor_timer.start()
+				# Start polling the MetaGen process so we can refresh the monitor
+				self.monitor_timer.timeout.connect(self.PollWorkerState)
+				self.monitor_timer.start()
 		else:
 			QtWidgets.QMessageBox.about(self.main_window, "No Active Project", "Please Open or Create a MetaGen Project to Generate an Index")
 			self.logger.Log("No Active Project - Please Open or Create a MetaGen Project to Generate an Index")
@@ -281,9 +281,10 @@ class MetaGenUI:
 					return
 
 			# Ensure the preview output dir is set and valid
-			if not os.path.exists(settings.active_project_data['Configuration']['Preview Output Directory']):
+			if not os.path.exists(settings.GetConfigurationPath('Preview Output Directory')):
 				QtWidgets.QMessageBox.about(self.main_window, "Invalid Preview Output Directory", "Please set a valid output directory for preview assets to be placed.")
 				self.logger.Log("Invalid Preview Output Directory - Please set a valid output directory for preview assets to be placed.")
+				return
 
 			answer = QtWidgets.QMessageBox.question(
 				self.main_window,
@@ -293,22 +294,21 @@ class MetaGenUI:
 			)
 
 			if answer == QtWidgets.QMessageBox.StandardButton.Yes:
-				if self.configuration.ValidateConfiguration():
-					self.logger.Clear()
+				self.logger.Clear()
 
-					# Start an instance of MetaGen on a second thread so it won't lock the main thread, 
-					# and will allow GUI updates to continue
-					self.mg_worker = MetaGenWorker(MetaGenCoreFunctions.GeneratePreviews)
-					self.mg_worker.SIG_FILE_SCAN_ENDED
-					self.mg_worker.finished.connect(self.MetaGenThreadFinished)
-					self.mg_worker.SIG_LOG.connect(self.logger.Log)
-					self.mg_worker.SIG_FILE_SCAN_STARTED.connect(self.monitor.RegisterOrUpdateProcess)
-					self.mg_worker.SIG_FILE_SCAN_ENDED.connect(self.monitor.DeregisterProcess)
-					self.mg_worker.start()
+				# Start an instance of MetaGen on a second thread so it won't lock the main thread, 
+				# and will allow GUI updates to continue
+				self.mg_worker = MetaGenWorker(MetaGenCoreFunctions.GeneratePreviews)
+				self.mg_worker.SIG_FILE_SCAN_ENDED
+				self.mg_worker.finished.connect(self.MetaGenThreadFinished)
+				self.mg_worker.SIG_LOG.connect(self.logger.Log)
+				self.mg_worker.SIG_FILE_SCAN_STARTED.connect(self.monitor.RegisterOrUpdateProcess)
+				self.mg_worker.SIG_FILE_SCAN_ENDED.connect(self.monitor.DeregisterProcess)
+				self.mg_worker.start()
 
-					# Start polling the MetaGen process so we can refresh the monitor
-					self.monitor_timer.timeout.connect(self.PollWorkerState)
-					self.monitor_timer.start()
+				# Start polling the MetaGen process so we can refresh the monitor
+				self.monitor_timer.timeout.connect(self.PollWorkerState)
+				self.monitor_timer.start()
 		else:
 			QtWidgets.QMessageBox.about(self.main_window, "No Active Project", "Please Open or Create a MetaGen Project to Generate Asset Previews")
 			self.logger.Log("No Active Project - Please Open or Create a MetaGen Project to Generate Asset Previews")
@@ -383,7 +383,6 @@ class MetaGenUI:
 		result = QtWidgets.QFileDialog.getOpenFileName(
 			parent=self.main_window,
 			caption="Choose an Index CSV to Open",
-			filter="Index Files (*.csv)"
 		)
 		if result[0]:
 			# Confirm this is a valid index file

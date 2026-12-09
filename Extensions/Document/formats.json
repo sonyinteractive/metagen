@@ -1,0 +1,7 @@
+{
+    "document": {
+      "asset_type": "Document",
+      "processor": "GetDocumentMetadata",
+      "formats": [".doc", ".docx", ".docm", ".dotx", ".ppt", ".pptx", ".txt", ".pdf", ".xls", ".xlsx"]
+    }
+}

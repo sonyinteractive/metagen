@@ -1,7 +1,7 @@
 
 import argparse
 import multiprocessing
-from pathlib import Path
+import sys
 
 from Core.core import MetaGen
 from Core import utils

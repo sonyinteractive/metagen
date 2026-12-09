@@ -77,8 +77,9 @@ def CollectMetadata(path_obj: Path, project_data: dict, file_context_mappings: d
 					elif processor_warnings:
 						warnings.append(str(processor_warnings))
 
-					# Extension is using a custom hash. Set it direct since it doesn't cost anything to update later
-					metadata[CommonMetadata.HASH.name] = asset_hash
+					if asset_hash:
+						# Extension is using a custom hash. Set it direct since it doesn't cost anything to update later
+						metadata[CommonMetadata.HASH.name] = asset_hash
 				else:
 					raise ValueError(f"Unexpected return result from processor - Too many fields returned: {len(processor_result)}")
 
@@ -109,10 +110,13 @@ def GenerateAssetPreview(path_obj: Path, project_data: dict) -> tuple[str, list]
 	if ext in settings.file_processors:
 
 		# Calculate a final destination path for output so the original folder structures are preserved
+		#
+		# Any project data paths referenced here should already be converted to absolute paths as a pre-requisite
+		# for execution. If they aren't, something is wrong
 		conv_full_path = Path(utils.NormalizePath(full_path))
 		rootless_path = conv_full_path.relative_to(Path(utils.NormalizePath(project_data["Configuration"]["Archive Root"])))
 		final_output_dir = str(Path(utils.GetLongPath(project_data["Configuration"]["Preview Output Directory"]) / rootless_path))
-		
+
 		# TEMP: If the file exists already, don't recreate it
 		# This needs to be hooked into a configurable "Overwrite" setting
 		if os.path.exists(final_output_dir):
