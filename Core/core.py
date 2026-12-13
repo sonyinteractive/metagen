@@ -50,13 +50,9 @@ class MetaGen():
 			self.enable_performance_analysis = enable_performance_analysis
 			self.log_callback("Performance Analysis Enabled - Report will contain additional details")
 
-		# Ensure the project configuration is correct and doesn't have invalid or outdated values
-		if(not self.ValidateProjectConfiguration()):
+		if not self.PrepareWorkingState(project_file):
 			self.log_callback("Project Validation Failed - Index Generation Cancelled!")
 			return
-		
-		# Prepare dependencies and ensure dependencies are available
-		self.PrepareWorkingState(project_file)
 		
 		# Parse the archive root (or the filtered directory) and compile a list of files to be processed
 		start_time = time.time()
@@ -115,8 +111,7 @@ class MetaGen():
 		Generate preview assets for targeted files. This runs the same multi-processing logic as the index generation flow.
 		Note: This can result in a significant amount of data creation, and must be ran with caution
 		"""
-		# Ensure the project configuration is correct and doesn't have invalid or outdated values
-		if(not self.ValidateProjectConfiguration()):
+		if not self.PrepareWorkingState(project_file):
 			self.log_callback("Project Validation Failed - Preview Generation Cancelled!")
 			return
 
@@ -126,9 +121,6 @@ class MetaGen():
 		if not os.path.isdir(preview_output_directory):
 			self.log_callback("Invalid Configuration - 'Preview Output Directory' is either not set or doesn't exist")
 			return
-
-		# Prepare dependencies and ensure dependencies are available
-		self.PrepareWorkingState(project_file)
 
 		# Parse the archive root (or the filtered directory) and compile a list of files to be processed
 		start_time = time.time()
@@ -205,25 +197,31 @@ class MetaGen():
 
 		return was_successful
 
-	def PrepareWorkingState(self, project_file: str):
+	def PrepareWorkingState(self, project_file: str) -> bool:
 		""" Prepares the working state, validating that the provided project file is legal and loading all available extensions """
 		# Validate the project file path to ensure it isn't malformed or malicious
 		try:
 			validated_project_path = utils.ValidateProjectPath(project_file)
 		except Exception as exc:
 			self.log_callback(f"Invalid project file path: {exc}")
-			return
+			return False
 
 		# Load the project file
 		self.log_callback(f"Loading Project '{validated_project_path}'...")
 		try:
 			with open(validated_project_path, 'r') as p_file:
-				settings.active_project = str(validated_project_path)
-				settings.active_project_data = json.load(p_file)
+				project_data = json.load(p_file)
 		except Exception as exc:
 			self.log_callback(f"Failed to Load Project File: {exc}")
-			return
+			return False
+		if not isinstance(project_data, dict) or not isinstance(project_data.get("Configuration"), dict):
+			self.log_callback("Failed to Load Project File: Missing Configuration object")
+			return False
+		settings.active_project = str(validated_project_path)
+		settings.active_project_data = project_data
 		self.log_callback("Project Loaded!\n")
+		if not self.ValidateProjectConfiguration():
+			return False
 
 		# Pre-process available extensions only to verify whether they contain problems
 		self.log_callback("Loading Extensions...")
@@ -237,6 +235,7 @@ class MetaGen():
 				self.log_callback(clash_str)
 
 		self.log_callback("Extensions Loaded!")
+		return True
 
 	def ParseTree(self, full_path: str = "", inherited_mappings: str = ""):
 		""" Walks the complete directory tree for the provided path and populates 'self.files_to_process' """

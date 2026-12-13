@@ -80,7 +80,7 @@ Indexes are simple .csv files which can be opened in a variety of methods. A sim
 
 2. To generate an index: 
     ```
-    python metagen.py --use_cli -p <metagen_project_path>
+    python metagen.py --use_cli -p <absolute_metagen_project_path>
     ```
     ![ScreenShot](Screenshots/v03_CLI_Output.png?raw=true "MetaGen CLI Output")
 
